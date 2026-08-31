@@ -6,16 +6,40 @@ O **Meloetta** é um reprodutor de áudio projetado para buscar, reproduzir e or
 
 ---
 
-## Funcionalidades
+##  Funções e Lógicas a Implementar (Roadmap do Código)
 
-- [ ] Busca e reprodução direta por nome da música ou link.
-- [ ] Gerenciamento de filas de reprodução (Queue).
-- [ ] Criação de playlists e histórico de reprodução via SQLite.
-- [ ] Interface gráfica (GUI) simples e intuitiva.
+Esta lista detalha as funções e componentes essenciais a serem programados até a conclusão do **MVP Funcional**.
+
+###  1. Módulo de Extração de Áudio (`audio/extractor.py`)
+- [ ] `buscar_por_nome(query, max_resultados=5)`: Função que recebe o nome digitado, chama a busca `ytsearch:` do `yt-dlp` e retorna uma lista de dicionários com metadados (título, artista, duração e URL).
+- [ ] `obter_url_stream(video_url)`: Função que extrai o link direto do fluxo de áudio na memória, sem realizar o download do arquivo no disco.
+- [ ] `formatar_duracao(segundos)`: Função utilitária para converter a duração de segundos para o formato `MM:SS`.
+
+###  2. Módulo Reprodutor de Som (`audio/player.py`)
+- [ ] `inicializar_player()`: Função que configura e inicializa o motor de áudio (ex: `pygame.mixer.init()`).
+- [ ] `tocar(stream_url)`: Função para carregar a URL da stream e iniciar a reprodução da faixa.
+- [ ] `pausar()` / `retomar()`: Funções de controle do estado de reprodução.
+- [ ] `parar()`: Função que interrompe a execução do áudio e limpa o buffer.
+- [ ] `definir_volume(nivel)`: Função que ajusta o volume (de 0 a 100%).
+- [ ] `esta_tocando()`: Função que retorna um valor booleano (`True`/`False`) informando se há áudio sendo executado.
+
+###  3. Interface de Linha de Comando (`ui/cli.py`)
+- [ ] `exibir_menu_principal()`: Imprime as opções da aplicação no terminal (1- Buscar, 2- Histórico, 3- Playlists, 0- Sair).
+- [ ] `exibir_resultados_busca(resultados)`: Formata e lista os resultados da pesquisa para o usuário escolher qual música tocar.
+- [ ] `loop_controle_reproducao()`: Captura teclas/comandos no terminal enquanto a música toca para pausar, alterar volume ou avançar.
+
+###  4. Módulo de Persistência & CRUD (`database/models.py`)
+- [ ] `criar_tabelas()`: Executa os comandos SQL para criar as tabelas de `historico`, `favoritos` e `playlists`.
+- [ ] `salvar_no_historico(titulo, artista, url)`: Função que registra cada música tocada com data e hora.
+- [ ] `adicionar_favorito(titulo, artista, url)` / `listar_favoritos()`: Funções de CRUD para gerenciar músicas curtidas.
+- [ ] `criar_playlist(nome)` / `adicionar_a_playlist(playlist_id, musica_id)`: Funções para organizar faixas personalizadas.
+
+###  5. Entrypoint da Aplicação (`main.py`)
+- [ ] `main()`: Função principal que conecta o banco de dados, inicializa o áudio e roda o loop do menu do terminal.
 
 ---
 
-## 📂 Estrutura do Projeto
+##  Estrutura do Projeto
 
 O **Meloetta** é estruturado de forma modular para garantir manutenibilidade, separação de responsabilidades e escalabilidade.
 
