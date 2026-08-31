@@ -15,6 +15,40 @@ O **Meloetta** é um reprodutor de áudio projetado para buscar, reproduzir e or
 
 ---
 
+## 📂 Estrutura do Projeto
+
+O **Meloetta** é estruturado de forma modular para garantir manutenibilidade, separação de responsabilidades e escalabilidade.
+
+```text
+meloetta/
+│
+├── meloetta/                 # Pacote principal da aplicação
+│   ├── __init__.py           # Inicializador do pacote Python
+│   ├── config.py             # Configurações globais (caminhos, parâmetros)
+│   │
+│   ├── audio/                # Módulo de busca e reprodução de áudio
+│   │   ├── __init__.py
+│   │   ├── extractor.py      # Integração com yt-dlp (busca e extração de stream)
+│   │   └── player.py         # Controle de áudio (play, pause, stop, volume)
+│   │
+│   ├── database/             # Módulo de persistência de dados
+│   │   ├── __init__.py
+│   │   ├── connection.py     # Inicialização e conexões do SQLite
+│   │   └── models.py         # Operações CRUD (playlists, favoritos, histórico)
+│   │
+│   └── ui/                   # Módulo de interfaces de usuário
+│       ├── __init__.py
+│       ├── cli.py            # Interface de linha de comando
+│       └── app_gui.py        # Interface gráfica (CustomTkinter)
+│
+├── .gitignore                # Arquivos e pastas ignorados pelo Git
+├── LICENSE                   # Licença GNU General Public License v3.0 (GPLv3)
+├── README.md                 # Documentação principal do repositório
+├── requirements.txt          # Dependências do projeto
+└── main.py                   # Ponto de entrada (Entrypoint) da aplicação
+```
+---
+
 ##  Pré-requisitos
 
 Antes de iniciar, você precisará ter instalado em sua máquina:
@@ -34,3 +68,4 @@ OBS : Futuramente os pré requisitos devem ser menores
    git clone [https://github.com/GustavoOMendonca/Meloetta](https://github.com/GustavoOMendonca/Meloetta)
    cd meloetta
    ...
+   ```
