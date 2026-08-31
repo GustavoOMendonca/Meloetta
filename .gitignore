@@ -1,0 +1,83 @@
+# Ambientes Virtuais (Virtual Environments)
+
+venv/
+.venv/
+env/
+.env/
+ENV/
+env.bak/
+venv.bak/
+
+# Arquivos de Cache e Compilação do Python
+
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Arquivos Locais de Áudio / Cache de Mídia
+
+# Ignora arquivos de áudio que possam ser baixados localmente para teste
+*.mp3
+*.m4a
+*.webm
+*.opus
+*.wav
+*.flac
+*.aac
+*.ogg
+
+
+# Banco de Dados Local (SQLite)
+
+# Mantém os dados de teste locais fora do controle de versão
+*.sqlite3
+*.db
+*.sqlite
+
+
+# Configurações de IDEs e Editores
+
+# VS Code
+.vscode/
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.code-workspace
+
+# PyCharm / JetBrains
+.idea/
+
+# Outros editores
+*.swp
+*~
+.DS_Store
+
+# Buildozer / Kivy / Android (Para a Fase Mobile)
+
+.buildozer/
+bin/
+.kivy/
+
+# Logs e Arquivos Temporários
+
+*.log
+*.tmp
+*.temp
