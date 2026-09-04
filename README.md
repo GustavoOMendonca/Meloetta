@@ -1,5 +1,10 @@
-#  Meloetta
+#  Project-Meloetta
+---
+<p align="center">
+  <img src="https://github.com/GustavoOMendonca/Meloetta/blob/main/media/meloetta-pokemon%20(2).gif" width="750"/>
+</p>
 
+---
 > Um player de música leve, prático e open-source construído em Python.
 
 O **Meloetta** é um reprodutor de áudio projetado para buscar, reproduzir e organizar suas músicas favoritas diretamente pelo terminal ou interface gráfica, utilizando a potência do `yt-dlp` para a extração de streams de áudio sem a necessidade de downloads manuais.
