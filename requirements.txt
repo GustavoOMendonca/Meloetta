@@ -1,0 +1,11 @@
+# Extração de streams de áudio do YouTube
+yt-dlp>=2024.0.0
+
+# Reprodução e controle de áudio
+pygame-ce>=2.5.0
+
+# Interface gráfica moderna (GUI para a Fase 3)
+customtkinter>=5.2.0
+
+# Requisições de rede utilitárias
+requests>=2.31.0
