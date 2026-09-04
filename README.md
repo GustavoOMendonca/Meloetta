@@ -1,4 +1,4 @@
-#  Meloetta
+#  Project-Meloetta
 ---
 <p align="center">
   <img src="https://github.com/GustavoOMendonca/Meloetta/blob/main/media/meloetta-pokemon%20(2).gif" width="750"/>
