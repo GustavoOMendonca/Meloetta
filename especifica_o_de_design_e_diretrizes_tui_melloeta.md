@@ -87,8 +87,8 @@ Tela principal de navegação e reprodução, inspirada no `musikcube` + `Spectr
 │   Pink Floyd               ││   7. Sunset                    04:21   320kbps │
 │   The Prodigy              ││                                                │
 ├─ Audio Info ───────────────┤├─ Visualizer (1:spectrum 2:eq 3:lyrics) ────────┤
-│ Codec   : FLAC 24-bit      ││   ▁ ▄ █ ▆ ▃ ▇ █ ▅ ▂ ▆ █ ▄ ▂ ▅ ▇ ▃ ▁ ▄ ▆ ▃ ▁    │
-│ Rate    : 44.1 kHz         ││ ▁ █ █ █ █ ▆ █ █ █ ▄ █ █ ▆ ▄ █ █ █ ▅ ▂ █ █ ▅ ▂  │
+│ Codec   : FLAC 24-bit      ││   ▁ ▄ █ ▆ ▃ ▇ █ ▅ ▂ ▆ █ ▄ ▂ ▅ ▇ ▃ ▁ ▄ ▆ ▃ ▁  │
+│ Rate    : 44.1 kHz         ││ ▁ █ █ █ █ ▆ █ █ █ ▄ █ █ ▆ ▄ █ █ █ ▅ ▂ █ █ ▅ ▂ │
 │ Output  : PulseAudio       ││ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █ █  │
 ╰────────────────────────────╯╰────────────────────────────────────────────────╯
 ╭─ Player ─────────────────────────────────────────────────────────────────────╮
