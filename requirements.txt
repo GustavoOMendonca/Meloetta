@@ -9,3 +9,6 @@ customtkinter>=5.2.0
 
 # Requisições de rede utilitárias
 requests>=2.31.0
+
+# Interface TUI reativa
+textual>=1.0.0
