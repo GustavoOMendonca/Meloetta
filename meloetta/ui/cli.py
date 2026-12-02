@@ -5,6 +5,7 @@ from textual.screen import ModalScreen, Screen
 from textual.widgets import DataTable, Input, Label, Static
 
 from meloetta.audio.extractor import AudioExtractor
+from meloetta.audio.player import AudioPlayer
 
 
 class Logo(Static):
@@ -52,12 +53,21 @@ class SearchModal(ModalScreen):
         border: tall #565f89;
     }
     #search-results {
-        height: 10;
+        height: 8;
         background: #1a1b26;
+    }
+    #loading-message {
+        height: 3;
+        color: #9ece6a;
+        content-align: center middle;
+        text-style: bold;
     }
     """
 
-    BINDINGS = [("escape", "dismiss", "Fechar")]
+    BINDINGS = [
+        ("escape", "dismiss", "Fechar"),
+        ("enter", "play_selected", "Tocar Agora"),
+    ]
 
     def __init__(self, extractor):
         super().__init__()
@@ -78,7 +88,26 @@ class SearchModal(ModalScreen):
     def on_input_submitted(self, event: Input.Submitted):
         term = event.value.strip()
         if term:
-            self.run_worker(lambda: self._search(term), exclusive=True)
+            self.loading_message = Static("Carregando…", id="loading-message")
+            self.mount(self.loading_message, before="#search-results")
+            self._loading_timer = self.set_interval(0.12, self._animate_loading)
+            self._loading_frame = 0
+            self.run_worker(
+                lambda: self._search(term),
+                exclusive=True,
+                thread=True,
+            )
+
+    def _animate_loading(self):
+        frames = (
+            "  ╭──╮  Buscando…\n  │  ◉  │\n  ╰─╯╯╯",
+            "  ╭──╮  Buscando…\n  │ ◉  │\n  ╰─╯╯╯",
+            "  ╭──╮  Buscando…\n  │  ◉ │\n  ╰─╯╯╯",
+            "  ╭──╮  Buscando…\n  │ ◉  │\n  ╰╯╯─╯",
+        )
+        if hasattr(self, "loading_message"):
+            self.loading_message.update(frames[self._loading_frame % len(frames)])
+            self._loading_frame += 1
 
     def _search(self, term: str):
         try:
@@ -90,11 +119,40 @@ class SearchModal(ModalScreen):
                 title="YouTube",
                 severity="error",
             )
+            self.app.call_from_thread(self._stop_loading)
             return
 
         self.app.call_from_thread(self._populate_results, results)
 
+    def _stop_loading(self):
+        if hasattr(self, "_loading_timer"):
+            self._loading_timer.stop()
+        if hasattr(self, "loading_message"):
+            self.loading_message.remove()
+
+    def action_play_selected(self):
+        table = self.query_one(DataTable)
+        if table.cursor_row is None:
+            return
+        row_index = table.cursor_row
+        workspace_screens = [
+            screen for screen in self.app.screen_stack
+            if isinstance(screen, WorkspaceScreen)
+        ]
+        if not workspace_screens:
+            return
+        workspace = workspace_screens[-1]
+        if not hasattr(workspace, "search_results"):
+            return
+        if 0 <= row_index < len(workspace.search_results):
+            track = workspace.search_results[row_index]
+            self.app.player.adicionar_fila(workspace.search_results, row_index)
+            self.app.player.tocar_faixa(track)
+            workspace.update_player(track)
+            self.dismiss()
+
     def _populate_results(self, results):
+        self._stop_loading()
         table = self.query_one(DataTable)
         table.clear()
         table.cursor_type = "row"
@@ -102,6 +160,25 @@ class SearchModal(ModalScreen):
             title = track.get("titulo") or "Sem título"
             duration = self.extractor.formatar_duracao(track.get("duracao") or 0)
             table.add_row(str(index), title, "YouTube", duration, key=str(index - 1))
+
+        if not results:
+            table.add_row("—", "Nenhum resultado encontrado", "", "")
+            return
+
+        workspace_screens = self.app.screen_stack
+        for screen in reversed(workspace_screens):
+            if isinstance(screen, WorkspaceScreen):
+                workspace_table = screen.query_one("#track-table", DataTable)
+                workspace_table.clear()
+                screen.search_results = list(results)
+                for index, track in enumerate(results, start=1):
+                    title = track.get("titulo") or "Sem título"
+                    duration = self.extractor.formatar_duracao(track.get("duracao") or 0)
+                    workspace_table.add_row(
+                        str(index), title, duration, "YouTube",
+                        key=str(index - 1),
+                    )
+                break
 
 
 class WorkspaceScreen(Screen):
@@ -153,6 +230,12 @@ class WorkspaceScreen(Screen):
         ("slash", "search", "Buscar"),
         ("j", "down", "Baixo"),
         ("k", "up", "Cima"),
+        ("enter", "play_row", "Tocar"),
+        ("space", "toggle_play", "Play/Pause"),
+        ("n", "next_track", "Próxima"),
+        ("p", "previous_track", "Anterior"),
+        ("plus", "volume_up", "Volume +"),
+        ("minus", "volume_down", "Volume -"),
         ("q", "quit", "Sair"),
     ]
 
@@ -187,8 +270,10 @@ class WorkspaceScreen(Screen):
         yield Static("  NORMAL │ b browse │ f filter │ t tracks │ v visualizer │ q quit", id="workspace-status")
 
     def on_mount(self):
+        self.search_results = []
         table = self.query_one(DataTable)
         table.add_columns("#", "Título", "Tempo", "Fonte")
+        self.set_interval(0.08, self.update_player_ui)
 
     def action_dashboard(self):
         self.app.pop_screen()
@@ -203,6 +288,76 @@ class WorkspaceScreen(Screen):
     def action_up(self):
         table = self.query_one(DataTable)
         table.action_cursor_up()
+
+    def action_play_row(self):
+        table = self.query_one(DataTable)
+        if table.cursor_row is None or not self.search_results:
+            return
+        index = table.cursor_row
+        if 0 <= index < len(self.search_results):
+            track = self.search_results[index]
+            self.app.player.adicionar_fila(self.search_results, index)
+            self.app.player.tocar_faixa(track)
+            self.update_player(track)
+
+    def action_toggle_play(self):
+        self.app.player.alternar_play_pause()
+
+    def action_next_track(self):
+        if self.app.player.tocar_proxima():
+            self.update_player(self.app.player.queue[self.app.player.current_index])
+
+    def action_previous_track(self):
+        if self.app.player.tocar_anterior():
+            self.update_player(self.app.player.queue[self.app.player.current_index])
+
+    def action_volume_up(self):
+        self.app.player.ajustar_volume(5)
+
+    def action_volume_down(self):
+        self.app.player.ajustar_volume(-5)
+
+    def update_player(self, track):
+        title = track.get("titulo") or "Faixa sem título"
+        duration = int(track.get("duracao") or 0)
+        self.query_one("#player", Static).update(
+            f"  MELLOETA   {title[:48]}   [shuffle] [repeat]\n"
+            f"  ◄◄   ▶/❚❚   ►►   ━━━━━━━━━━●──────────   00:00 / {self.app.extractor.formatar_duracao(duration)}"
+        )
+
+    def update_player_ui(self):
+        player = self.app.player
+        track = player.current_track
+        if not track:
+            return
+
+        elapsed = int(player.progresso_segundos())
+        duration = int(track.get("duracao") or 0)
+        elapsed_text = self.app.extractor.formatar_duracao(elapsed)
+        duration_text = self.app.extractor.formatar_duracao(duration)
+        title = track.get("titulo") or "Faixa sem título"
+
+        if duration > 0:
+            ratio = max(0.0, min(1.0, elapsed / duration))
+        else:
+            ratio = 0.0
+        width = 30
+        filled = int(width * ratio)
+        progress = "━" * filled + "●" + "─" * max(0, width - filled)
+        marker = "❚❚" if player.state == "PLAYING" else "▶"
+        state = player.state
+
+        spectrum = "▁ ▃ ▅ ▇ █ ▆ ▄ ▂ ▃ ▅ █ ▇ ▄ ▂▁"
+        if state == "PLAYING":
+            blocks = "▁▂▃▄▅▆▇█"
+            frame = (elapsed * 12) % len(blocks)
+            spectrum = " ".join(blocks[(frame + i) % len(blocks)] for i in range(18))
+
+        self.query_one("#spectrum", Static).update(spectrum)
+        self.query_one("#player", Static).update(
+            f"  MELLOETA   {title[:48]}   [shuffle] [repeat]\n"
+            f"  ◄◄   {marker}   ►►   {progress}   {elapsed_text} / {duration_text}"
+        )
 
 
 class MeloettaApp(App):
@@ -275,6 +430,7 @@ class MeloettaApp(App):
     def __init__(self):
         super().__init__()
         self.extractor = AudioExtractor()
+        self.player = AudioPlayer()
         self.selected_index = 0
         self.menu_items = [
             ("f", "Buscar Faixa / Artista"),
@@ -349,4 +505,7 @@ class MeloettaCLI:
         self.app = MeloettaApp()
 
     def iniciar(self):
-        self.app.run()
+        try:
+            self.app.run()
+        finally:
+            self.app.player.fechar()
