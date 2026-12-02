@@ -81,6 +81,7 @@ class SearchModal(ModalScreen):
         )
 
     def on_mount(self):
+        self.search_results = []
         table = self.query_one(DataTable)
         table.add_columns("#", "Faixa", "Artista", "Tempo")
         self.query_one(Input).focus()
@@ -132,27 +133,26 @@ class SearchModal(ModalScreen):
 
     def action_play_selected(self):
         table = self.query_one(DataTable)
-        if table.cursor_row is None:
+        if table.cursor_row is None or not self.search_results:
             return
         row_index = table.cursor_row
-        workspace_screens = [
-            screen for screen in self.app.screen_stack
-            if isinstance(screen, WorkspaceScreen)
-        ]
-        if not workspace_screens:
-            return
-        workspace = workspace_screens[-1]
-        if not hasattr(workspace, "search_results"):
-            return
-        if 0 <= row_index < len(workspace.search_results):
-            track = workspace.search_results[row_index]
-            self.app.player.adicionar_fila(workspace.search_results, row_index)
+        if 0 <= row_index < len(self.search_results):
+            track = self.search_results[row_index]
+            workspace_screens = [
+                screen for screen in self.app.screen_stack
+                if isinstance(screen, WorkspaceScreen)
+            ]
+            if workspace_screens:
+                workspace = workspace_screens[-1]
+                workspace.search_results = list(self.search_results)
+                workspace.update_player(track)
+            self.app.player.adicionar_fila(self.search_results, row_index)
             self.app.player.tocar_faixa(track)
-            workspace.update_player(track)
             self.dismiss()
 
     def _populate_results(self, results):
         self._stop_loading()
+        self.search_results = list(results)
         table = self.query_one(DataTable)
         table.clear()
         table.cursor_type = "row"
@@ -164,6 +164,8 @@ class SearchModal(ModalScreen):
         if not results:
             table.add_row("—", "Nenhum resultado encontrado", "", "")
             return
+
+        table.focus()
 
         workspace_screens = self.app.screen_stack
         for screen in reversed(workspace_screens):
@@ -336,6 +338,13 @@ class WorkspaceScreen(Screen):
         elapsed_text = self.app.extractor.formatar_duracao(elapsed)
         duration_text = self.app.extractor.formatar_duracao(duration)
         title = track.get("titulo") or "Faixa sem título"
+
+        if player.state == "ERROR":
+            error = getattr(player, "last_error", "Erro desconhecido")
+            self.query_one("#player", Static).update(
+                f"  ERRO   {title[:48]}\n  {error[:96]}"
+            )
+            return
 
         if duration > 0:
             ratio = max(0.0, min(1.0, elapsed / duration))

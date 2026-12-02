@@ -52,6 +52,7 @@ class AudioPlayer:
             "outtmpl": output_template,
             "quiet": True,
             "no_warnings": True,
+            "noprogress": True,
             "postprocessors": [{
                 "key": "FFmpegExtractAudio",
                 "preferredcodec": "mp3",
