@@ -1,69 +1,352 @@
-import sys
+from textual.app import App, ComposeResult
+from textual.binding import Binding
+from textual.containers import Container, Horizontal, Vertical
+from textual.screen import ModalScreen, Screen
+from textual.widgets import DataTable, Input, Label, Static
+
 from meloetta.audio.extractor import AudioExtractor
+
+
+class Logo(Static):
+    DEFAULT_CSS = """
+    Logo {
+        height: 9;
+        content-align: center middle;
+        color: #bb9af7;
+        text-style: bold;
+    }
+    """
+
+    def render(self):
+        return (
+            "███╗   ███╗███████╗██╗     ██╗      ██████╗ ███████╗████████╗ █████╗\n"
+            "████╗ ████║██╔════╝██║     ██║     ██╔═══██╗██╔════╝╚══██╔══╝██╔══██║\n"
+            "██╔████╔██║█████╗  ██║     ██║     ██║   ██║█████╗     ██║   ███████║\n"
+            "██║╚██╔╝██║██╔══╝  ██║     ██║     ██║   ██║██╔══╝     ██║   ██╔══██║\n"
+            "██║ ╚═╝ ██║███████╗███████╗███████╗╚██████╔╝███████╗   ██║   ██║  ██║\n"
+            "╚═╝     ╚═╝╚══════╝╚══════╝╚══════╝ ╚═════╝ ╚══════╝   ╚═╝   ╚═╝  ╚═╝"
+        )
+
+
+class MenuItem(Label):
+    pass
+
+
+class SearchModal(ModalScreen):
+    DEFAULT_CSS = """
+    SearchModal {
+        align: center middle;
+        background: #1a1b2699;
+    }
+    #search-card {
+        width: 90%;
+        max-width: 86;
+        height: 16;
+        border: round #7aa2f7;
+        background: #1a1b26;
+        padding: 1 2;
+    }
+    #search-input {
+        width: 100%;
+        margin-bottom: 1;
+        border: tall #565f89;
+    }
+    #search-results {
+        height: 10;
+        background: #1a1b26;
+    }
+    """
+
+    BINDINGS = [("escape", "dismiss", "Fechar")]
+
+    def __init__(self, extractor):
+        super().__init__()
+        self.extractor = extractor
+
+    def compose(self) -> ComposeResult:
+        yield Container(
+            Input(placeholder="Buscar música ou artista", id="search-input"),
+            DataTable(id="search-results", zebra_stripes=True, cursor_type="row"),
+            id="search-card",
+        )
+
+    def on_mount(self):
+        table = self.query_one(DataTable)
+        table.add_columns("#", "Faixa", "Artista", "Tempo")
+        self.query_one(Input).focus()
+
+    def on_input_submitted(self, event: Input.Submitted):
+        term = event.value.strip()
+        if term:
+            self.run_worker(lambda: self._search(term), exclusive=True)
+
+    def _search(self, term: str):
+        try:
+            results = self.extractor.buscar_por_nome(term, max_resultados=10)
+        except Exception as error:
+            self.app.call_from_thread(
+                self.app.notify,
+                f"Falha na busca: {error}",
+                title="YouTube",
+                severity="error",
+            )
+            return
+
+        self.app.call_from_thread(self._populate_results, results)
+
+    def _populate_results(self, results):
+        table = self.query_one(DataTable)
+        table.clear()
+        table.cursor_type = "row"
+        for index, track in enumerate(results, start=1):
+            title = track.get("titulo") or "Sem título"
+            duration = self.extractor.formatar_duracao(track.get("duracao") or 0)
+            table.add_row(str(index), title, "YouTube", duration, key=str(index - 1))
+
+
+class WorkspaceScreen(Screen):
+    DEFAULT_CSS = """
+    WorkspaceScreen {
+        background: #1a1b26;
+    }
+    #workspace-top {
+        height: 1fr;
+    }
+    #artists {
+        width: 28;
+        border: round #565f89;
+        padding: 0 1;
+    }
+    #tracks {
+        width: 1fr;
+        border: round #7aa2f7;
+        padding: 0 1;
+    }
+    #lower {
+        height: 10;
+    }
+    #audio-info {
+        width: 28;
+        border: round #565f89;
+        padding: 0 1;
+    }
+    #visualizer {
+        width: 1fr;
+        border: round #565f89;
+        padding: 0 1;
+    }
+    #player {
+        height: 5;
+        border: round #565f89;
+        padding: 0 1;
+    }
+    #workspace-status {
+        height: 1;
+        background: #24283b;
+        color: #c0caf5;
+    }
+    """
+
+    BINDINGS = [
+        Binding("escape", "dashboard", "Dashboard"),
+        Binding("f", "search", "Buscar"),
+        ("slash", "search", "Buscar"),
+        ("j", "down", "Baixo"),
+        ("k", "up", "Cima"),
+        ("q", "quit", "Sair"),
+    ]
+
+    def compose(self) -> ComposeResult:
+        yield Horizontal(
+            Vertical(
+                Static("Artists / Albums", classes="panel-title"),
+                Static("▸ YouTube\n  Sugestões recentes\n▸ Resultados locais"),
+                id="artists",
+            ),
+            Vertical(
+                Static("Tracks (YouTube Search)", classes="panel-title"),
+                DataTable(id="track-table", zebra_stripes=True, cursor_type="row"),
+                id="tracks",
+            ),
+            id="workspace-top",
+        )
+        yield Horizontal(
+            Vertical(
+                Static("Audio Info", classes="panel-title"),
+                Static("Codec   : Auto\nRate    : 44.1 kHz\nOutput  : Auto\nBitrate : --"),
+                id="audio-info",
+            ),
+            Vertical(
+                Static("Visualizer (1:spectrum 2:eq 3:lyrics)", classes="panel-title"),
+                Static("▁ ▃ ▅ ▇ █ ▆ ▄ ▂ ▃ ▅ █ ▇ ▄ ▂▁", id="spectrum"),
+                id="visualizer",
+            ),
+            id="lower",
+        )
+        yield Static("  Nenhuma faixa em execução   ◄◄   ▶/❚❚   ►►   00:00 / 00:00", id="player")
+        yield Static("  NORMAL │ b browse │ f filter │ t tracks │ v visualizer │ q quit", id="workspace-status")
+
+    def on_mount(self):
+        table = self.query_one(DataTable)
+        table.add_columns("#", "Título", "Tempo", "Fonte")
+
+    def action_dashboard(self):
+        self.app.pop_screen()
+
+    def action_search(self):
+        self.app.push_screen(SearchModal(self.app.extractor))
+
+    def action_down(self):
+        table = self.query_one(DataTable)
+        table.action_cursor_down()
+
+    def action_up(self):
+        table = self.query_one(DataTable)
+        table.action_cursor_up()
+
+
+class MeloettaApp(App):
+    TITLE = "MELLOETA"
+    CSS = """
+    Screen {
+        background: #1a1b26;
+    }
+    #main {
+        align: center middle;
+        width: 100%;
+        height: 100%;
+    }
+    #card {
+        width: 76;
+        height: 31;
+        border: round #565f89;
+        align: center middle;
+    }
+    #logo {
+        width: 100%;
+        height: 9;
+        content-align: center middle;
+        color: #bb9af7;
+        text-style: bold;
+    }
+    #tagline {
+        width: 100%;
+        height: 1;
+        content-align: center middle;
+        color: #7aa2f7;
+    }
+    #menu {
+        width: 48;
+        height: 9;
+        border: round #565f89;
+        margin: 1 0 0 0;
+    }
+    MenuItem {
+        width: 100%;
+        height: 1;
+        padding: 0 1;
+        color: #c0caf5;
+    }
+    MenuItem.selected {
+        color: #e0af68;
+        text-style: bold;
+        background: #24283b;
+    }
+    #status {
+        dock: bottom;
+        width: 100%;
+        height: 1;
+        color: #c0caf5;
+        background: #24283b;
+    }
+    """
+
+    BINDINGS = [
+        Binding("f", "search", "Buscar"),
+        Binding("l", "library", "Biblioteca"),
+        Binding("p", "playlists", "Playlists"),
+        Binding("v", "visualizer", "Visualizador"),
+        Binding("c", "settings", "Configurações"),
+        Binding("q", "quit", "Sair"),
+        ("down", "next_item", "Próximo"),
+        ("up", "previous_item", "Anterior"),
+    ]
+
+    def __init__(self):
+        super().__init__()
+        self.extractor = AudioExtractor()
+        self.selected_index = 0
+        self.menu_items = [
+            ("f", "Buscar Faixa / Artista"),
+            ("l", "Biblioteca Local"),
+            ("p", "Playlists"),
+            ("v", "Visualizador & Equalizador"),
+            ("c", "Configurações & Pastas"),
+            ("q", "Sair"),
+        ]
+
+    def compose(self) -> ComposeResult:
+        yield Container(
+            Container(
+                Static(
+                    "███╗   ███╗███████╗██╗     ██╗      ██████╗ ███████╗████████╗ █████╗\n"
+                    "████╗ ████║██╔════╝██║     ██║     ██╔═══██╗██╔════╝╚══██╔══╝██╔══██║\n"
+                    "██╔████╔██║█████╗  ██║     ██║     ██║   ██║█████╗     ██║   ███████║\n"
+                    "██║╚██╔╝██║██╔══╝  ██║     ██║     ██║   ██║██╔══╝     ██║   ██╔══██║\n"
+                    "██║ ╚═╝ ██║███████╗███████╗███████╗╚██████╔╝███████╗   ██║   ██║  ██║\n"
+                    "╚═╝     ╚═╝╚══════╝╚══════╝╚══════╝ ╚═════╝ ╚══════╝   ╚═╝   ╚═╝  ╚═╝",
+                    id="logo",
+                ),
+                Static("~ terminal audio engine // v0.1 ~", id="tagline"),
+                Container(*[
+                    MenuItem(f"  {label:<35} {key}")
+                    for key, label in self.menu_items
+                ], id="menu"),
+                Static("  0 faixas indexadas em ~/Music", id="library-count"),
+                id="card",
+            ),
+            id="main",
+        )
+        yield Static(
+            "  IDLE  │ Nenhuma faixa em execução                     │ 44.1kHz │ VOL 75%  ",
+            id="status",
+        )
+
+    def on_mount(self):
+        self._refresh_selection()
+
+    def _refresh_selection(self):
+        items = self.query(MenuItem)
+        for index, item in enumerate(items):
+            item.set_class(index == self.selected_index, "selected")
+
+    def action_next_item(self):
+        self.selected_index = (self.selected_index + 1) % len(self.menu_items)
+        self._refresh_selection()
+
+    def action_previous_item(self):
+        self.selected_index = (self.selected_index - 1) % len(self.menu_items)
+        self._refresh_selection()
+
+    def action_search(self):
+        self.push_screen(SearchModal(self.extractor))
+
+    def action_library(self):
+        self.push_screen(WorkspaceScreen())
+
+    def action_playlists(self):
+        self.notify("Playlists serão integradas na próxima parte.", title="Playlists")
+
+    def action_visualizer(self):
+        self.notify("Visualizador será integrado na próxima parte.", title="Visualizador")
+
+    def action_settings(self):
+        self.notify("Configurações serão integradas na próxima parte.", title="Configurações")
+
 
 class MeloettaCLI:
     def __init__(self):
-        self.extractor = AudioExtractor()
-
-    def exibir_cabecalho(self):
-        print("=" * 45)
-        print("         🎵 MELOETTA MUSIC PLAYER 🎵        ")
-        print("=" * 45)
-
-    def exibir_menu(self):
-        print("\n--- MENU PRINCIPAL ---")
-        print("1. Buscar e Selecionar Música")
-        print("2. Ver Histórico (Em breve)")
-        print("3. Gerenciar Playlists (Em breve)")
-        print("0. Sair")
-
-    def executar_busca(self):
-        termo = input("\n🔎 Digite o nome da música ou artista: ").strip()
-        if not termo:
-            print("⚠️ O termo de busca não pode ser vazio.")
-            return
-
-        print("\n⏳ Buscando faixas no YouTube...")
-        resultados = self.extractor.buscar_por_nome(termo, max_resultados=5)
-
-        if not resultados:
-            print("❌ Nenhuma música encontrada.")
-            return
-
-        print("\n--- RESULTADOS ENCONTRADOS ---")
-        for idx, faixa in enumerate(resultados, start=1):
-            duracao = self.extractor.formatar_duracao(faixa['duracao'])
-            print(f"{idx}. {faixa['titulo']} [{duracao}]")
-
-        print("0. Voltar ao menu principal")
-
-        opcao = input("\n Escolha o número da música para tocar: ").strip()
-        if opcao == "0" or not opcao.isdigit():
-            return
-
-        escolha = int(opcao) - 1
-        if 0 <= escolha < len(resultados):
-            musica_selecionada = resultados[escolha]
-            print(f"\n▶ Selecionada: {musica_selecionada['titulo']}")
-            print(f"🔗 Stream URL: {musica_selecionada['stream_url'][:60]}...")
-            # Na próxima fase, passaremos a stream_url para o player.py!
-        else:
-            print(" Opção inválida.")
+        self.app = MeloettaApp()
 
     def iniciar(self):
-        self.exibir_cabecalho()
-        while True:
-            self.exibir_menu()
-            opcao = input("\nEscolha uma opção: ").strip()
-
-            if opcao == "1":
-                self.executar_busca()
-            elif opcao == "2":
-                print("\n🚧 Recursos do histórico serão adicionados no módulo de banco de dados (SQLite).")
-            elif opcao == "3":
-                print("\n🚧 Recursos de playlists serão adicionados no módulo de banco de dados (SQLite).")
-            elif opcao == "0":
-                print("\nSaindo do Meloetta... Até mais! ")
-                sys.exit(0)
-            else:
-                print("\ Opção inválida! Tente novamente.")
+        self.app.run()
