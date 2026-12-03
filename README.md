@@ -86,6 +86,15 @@ Antes de iniciar, você precisará ter instalado em sua máquina:
 - [Git](https://git-scm.com/)
 - **FFmpeg** (necessário para o processamento do áudio)
 
+No Windows, instale o FFmpeg pelo WinGet:
+
+```powershell
+winget install --id Gyan.FFmpeg.Shared --exact
+```
+
+Depois, feche e reabra o terminal/VS Code e confirme que `ffmpeg -version` e
+`ffprobe -version` funcionam antes de iniciar o player.
+
 OBS : Futuramente os pré requisitos devem ser menores
 
 ---
