@@ -1,4 +1,5 @@
 import os
+import shutil
 import tempfile
 import threading
 import time
@@ -38,29 +39,40 @@ class AudioPlayer:
         else:
             self.current_index = self.queue.index(track)
 
+        self.current_track = track
+        self.state = "LOADING"
+        self.last_error = ""
         threading.Thread(target=self._download_and_play, args=(track,), daemon=True).start()
         return True
 
     def _download_and_play(self, track: dict):
         self.state = "LOADING"
-        temp_dir = tempfile.mkdtemp(prefix="meloetta_")
-        output_template = os.path.join(temp_dir, "audio.%(ext)s")
-        output_file = os.path.join(temp_dir, "audio.mp3")
-
-        options = {
-            "format": "bestaudio/best",
-            "outtmpl": output_template,
-            "quiet": True,
-            "no_warnings": True,
-            "noprogress": True,
-            "postprocessors": [{
-                "key": "FFmpegExtractAudio",
-                "preferredcodec": "mp3",
-                "preferredquality": "192",
-            }],
-        }
-
         try:
+            missing_tools = [
+                tool for tool in ("ffmpeg", "ffprobe")
+                if shutil.which(tool) is None
+            ]
+            if missing_tools:
+                raise RuntimeError(
+                    "ffmpeg/ffprobe ausentes. Instale FFmpeg e adicione ambos ao PATH."
+                )
+
+            temp_dir = tempfile.mkdtemp(prefix="meloetta_")
+            output_template = os.path.join(temp_dir, "audio.%(ext)s")
+            output_file = os.path.join(temp_dir, "audio.mp3")
+            options = {
+                "format": "bestaudio/best",
+                "outtmpl": output_template,
+                "quiet": True,
+                "no_warnings": True,
+                "noprogress": True,
+                "postprocessors": [{
+                    "key": "FFmpegExtractAudio",
+                    "preferredcodec": "mp3",
+                    "preferredquality": "192",
+                }],
+            }
+
             with yt_dlp.YoutubeDL(options) as ydl:
                 ydl.download([track["link_original"]])
 
@@ -75,7 +87,6 @@ class AudioPlayer:
                 old_dir = os.path.dirname(self.current_file)
                 if old_dir != temp_dir:
                     try:
-                        import shutil
                         shutil.rmtree(old_dir, ignore_errors=True)
                     except Exception:
                         pass
