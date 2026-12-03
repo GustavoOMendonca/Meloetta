@@ -66,7 +66,6 @@ class SearchModal(ModalScreen):
 
     BINDINGS = [
         ("escape", "dismiss", "Fechar"),
-        ("enter", "play_selected", "Tocar Agora"),
     ]
 
     def __init__(self, extractor):
@@ -131,24 +130,13 @@ class SearchModal(ModalScreen):
         if hasattr(self, "loading_message"):
             self.loading_message.remove()
 
-    def action_play_selected(self):
-        table = self.query_one(DataTable)
-        if table.cursor_row is None or not self.search_results:
-            return
-        row_index = table.cursor_row
+    def on_data_table_row_selected(self, event: DataTable.RowSelected):
+        if event.data_table.id == "search-results":
+            self._select_result(event.cursor_row)
+
+    def _select_result(self, row_index: int) -> None:
         if 0 <= row_index < len(self.search_results):
-            track = self.search_results[row_index]
-            workspace_screens = [
-                screen for screen in self.app.screen_stack
-                if isinstance(screen, WorkspaceScreen)
-            ]
-            if workspace_screens:
-                workspace = workspace_screens[-1]
-                workspace.search_results = list(self.search_results)
-                workspace.update_player(track)
-            self.app.player.adicionar_fila(self.search_results, row_index)
-            self.app.player.tocar_faixa(track)
-            self.dismiss()
+            self.dismiss((list(self.search_results), row_index))
 
     def _populate_results(self, results):
         self._stop_loading()
@@ -170,16 +158,7 @@ class SearchModal(ModalScreen):
         workspace_screens = self.app.screen_stack
         for screen in reversed(workspace_screens):
             if isinstance(screen, WorkspaceScreen):
-                workspace_table = screen.query_one("#track-table", DataTable)
-                workspace_table.clear()
-                screen.search_results = list(results)
-                for index, track in enumerate(results, start=1):
-                    title = track.get("titulo") or "Sem título"
-                    duration = self.extractor.formatar_duracao(track.get("duracao") or 0)
-                    workspace_table.add_row(
-                        str(index), title, duration, "YouTube",
-                        key=str(index - 1),
-                    )
+                screen.set_search_results(results)
                 break
 
 
@@ -241,6 +220,15 @@ class WorkspaceScreen(Screen):
         ("q", "quit", "Sair"),
     ]
 
+    def __init__(
+        self,
+        search_results: list[dict] | None = None,
+        selected_index: int = 0,
+    ) -> None:
+        super().__init__()
+        self.search_results = list(search_results or [])
+        self.selected_index = selected_index
+
     def compose(self) -> ComposeResult:
         yield Horizontal(
             Vertical(
@@ -272,16 +260,33 @@ class WorkspaceScreen(Screen):
         yield Static("  NORMAL │ b browse │ f filter │ t tracks │ v visualizer │ q quit", id="workspace-status")
 
     def on_mount(self):
-        self.search_results = []
         table = self.query_one(DataTable)
         table.add_columns("#", "Título", "Tempo", "Fonte")
+        self.set_search_results(self.search_results, self.selected_index)
         self.set_interval(0.08, self.update_player_ui)
 
     def action_dashboard(self):
         self.app.pop_screen()
 
     def action_search(self):
-        self.app.push_screen(SearchModal(self.app.extractor))
+        self.app.action_search()
+
+    def set_search_results(
+        self,
+        results: list[dict],
+        selected_index: int = 0,
+    ) -> None:
+        self.search_results = list(results)
+        self.selected_index = selected_index
+        table = self.query_one("#track-table", DataTable)
+        table.clear()
+        for index, track in enumerate(self.search_results, start=1):
+            title = track.get("titulo") or "Sem título"
+            duration = self.app.extractor.formatar_duracao(track.get("duracao") or 0)
+            table.add_row(
+                str(index), title, duration, "YouTube",
+                key=str(index - 1),
+            )
 
     def action_down(self):
         table = self.query_one(DataTable)
@@ -355,6 +360,7 @@ class WorkspaceScreen(Screen):
         progress = "━" * filled + "●" + "─" * max(0, width - filled)
         marker = "❚❚" if player.state == "PLAYING" else "▶"
         state = player.state
+        player_status = "CARREGANDO" if player.state == "LOADING" else "MELLOETA"
 
         spectrum = "▁ ▃ ▅ ▇ █ ▆ ▄ ▂ ▃ ▅ █ ▇ ▄ ▂▁"
         if state == "PLAYING":
@@ -364,7 +370,7 @@ class WorkspaceScreen(Screen):
 
         self.query_one("#spectrum", Static).update(spectrum)
         self.query_one("#player", Static).update(
-            f"  MELLOETA   {title[:48]}   [shuffle] [repeat]\n"
+            f"  {player_status}   {title[:48]}   [shuffle] [repeat]\n"
             f"  ◄◄   {marker}   ►►   {progress}   {elapsed_text} / {duration_text}"
         )
 
@@ -494,7 +500,36 @@ class MeloettaApp(App):
         self._refresh_selection()
 
     def action_search(self):
-        self.push_screen(SearchModal(self.extractor))
+        self.push_screen(
+            SearchModal(self.extractor),
+            callback=self._play_search_result,
+        )
+
+    def _play_search_result(
+        self,
+        selection: tuple[list[dict], int] | None,
+    ) -> None:
+        if selection is None:
+            return
+
+        tracks, index = selection
+        if not 0 <= index < len(tracks):
+            return
+
+        track = tracks[index]
+        self.player.adicionar_fila(tracks, index)
+        self.player.tocar_faixa(track)
+
+        workspace_screens = [
+            screen for screen in self.screen_stack
+            if isinstance(screen, WorkspaceScreen)
+        ]
+        if workspace_screens:
+            workspace = workspace_screens[-1]
+            workspace.set_search_results(tracks, index)
+            workspace.update_player(track)
+        else:
+            self.push_screen(WorkspaceScreen(tracks, index))
 
     def action_library(self):
         self.push_screen(WorkspaceScreen())
